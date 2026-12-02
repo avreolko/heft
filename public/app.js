@@ -75,8 +75,8 @@ const PAPER_HUES = [40, 145, 85, 255, 320, 195, 62, 12, 110, 285];
 function paperColor(b) {
   const h = PAPER_HUES[hash(b.branch) % PAPER_HUES.length];
   const d = Math.min(b.depth, 4);
-  const l = 0.83 + d * 0.025;
-  const c = 0.075 - d * 0.01;
+  const l = 0.845 + d * 0.022;
+  const c = 0.058 - d * 0.008;
   if (b.it.kind === 'rest') return [`oklch(0.9 0.012 ${h})`, `oklch(0.6 0.03 ${h})`];
   if (b.it.kind === 'file') return [`oklch(${l + 0.045} ${c * 0.55} ${h})`, `oklch(0.6 0.08 ${h})`];
   if (b.open) return [`oklch(${l - 0.075} ${c + 0.01} ${h})`, `oklch(0.5 0.09 ${h})`];
