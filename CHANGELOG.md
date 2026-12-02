@@ -8,6 +8,15 @@ All notable changes to heft are listed here. The format follows
 
 ### Changed
 
+- Scans are faster and take less CPU: worker threads list each folder with
+  `getattrlistbulk`, which returns every entry's size in one call where the old
+  walk made one `lstat` per entry. Their number is `min(16, 1.5 × cores)`;
+  `HEFT_WORKERS` sets it, and `0` brings back the old walk. `npm start` now
+  also passes `--no-turbo-fast-api-calls`: without it Node 26.5 corrupts the
+  call, and a self-check at start-up sends heft back to the old walk.
+- A first scan of a whole volume (`/`, `/System/Volumes/Data`, `/Volumes/…`)
+  shows a percentage against the space the volume holds in use, at most 99 %
+  until it is done. A folder inside a volume still counts down its top folders.
 - While the pointer is over the map, the blocks hold their places during a
   scan and only their numbers change; the map catches up when the pointer
   leaves or after a click, a zoom, a look switch or a resize.
@@ -17,6 +26,9 @@ All notable changes to heft are listed here. The format follows
 
 ### Fixed
 
+- Different hard-linked files on the system volume counted as one: their inode
+  numbers pass 2⁵³ and merged as JavaScript numbers, so `/usr/share` came out
+  8.8 % under `du`. They are now told apart by their 64-bit device and inode.
 - The header of an open folder no longer slides from under a resting pointer
   while a scan runs, so the cursor stops flipping between the arrow and the
   hand.

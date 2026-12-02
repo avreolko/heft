@@ -34,6 +34,10 @@ three looks: Mosaic, Paper and Night. Recorded on a made-up home folder
   `setiopolicy_np`, a C function it reaches with `node:ffi`, still experimental
   in Node 26. Without the flag heft warns and runs, but such a folder can stall
   a scan.
+- **`--no-turbo-fast-api-calls`**, which `npm start` passes too. The fast scan
+  lists folders with `getattrlistbulk` through `node:ffi`, and Node 26.5's
+  optimised FFI calls corrupt that call after a few thousand uses. A self-check
+  at start-up catches it; without the flag heft warns and scans the slow way.
 
 ## Run
 
@@ -57,12 +61,17 @@ Open the address, check the folder (your home folder by default) and press
 ```sh
 npm test                          # node --test, on a small tree in the temp folder
 npm run bench -- /path/to/folder  # time a scan: duration, peak memory, event-loop delay
+HEFT_WORKERS=0 npm run bench -- /path/to/folder  # the same with the old walk
 ```
 
 ## How it works
 
 - **The scan** counts like `du -skx`: allocated blocks, a hard link once,
-  symlinks not followed, other volumes not entered. It keeps folders only, as
+  symlinks not followed, other volumes not entered. Worker threads,
+  `min(16, 1.5 × cores)`, list folders a batch at a time, breadth-first, with
+  `getattrlistbulk`: one call returns many entries' sizes, so a file costs no
+  call of its own. Where that can't run (FAT, a failed self-check,
+  `HEFT_WORKERS=0`), libuv's pool makes one `lstat` per entry. It keeps folders only, as
   typed-array columns (≈ 60 bytes and a name per folder); files are summed into
   their folder and forgotten. A home folder of 543 GB, 4.9 M files and
   2.1 M folders took 2 min 11 s at a peak of 425 MiB.
@@ -81,7 +90,10 @@ npm run bench -- /path/to/folder  # time a scan: duration, peak memory, event-lo
 
 - The first scan of a folder can't know its total, so the bar sweeps and the
   root's folders count down; a rescan in the same server session shows a
-  percentage against the last total.
+  percentage against the last total. A first scan of a whole volume (`/`,
+  `/Volumes/…`) measures against the space the volume holds in use, which also
+  holds snapshots, purgeable and unreadable files, so it stops at 99 % until
+  done.
 - Sizes are allocated space, like `du`, in decimal units like Finder
   (1 GB = 10⁹ bytes). A hard link counts once in totals, in whichever folder the
   scan met it first, but shows its size in every folder's list.
