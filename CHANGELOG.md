@@ -44,6 +44,8 @@ All notable changes to heft are listed here. The format follows
   the pointer: hovered, it dropped below its parent, which took the hover
   and showed its own Zoom and Finder buttons, then gave it back, and so on.
   A hovered open folder now keeps its layer.
+- A long name in an open folder's header ran under its size; it now ends in
+  an ellipsis before it.
 - "1 item", "1 file", "1 folder" for one.
 
 ## [0.1.0] - 2026-12-02

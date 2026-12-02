@@ -237,9 +237,10 @@ button { font: inherit; color: inherit; }
 .blk.xl > .acts button span, .blk.open > .acts button span { display: inline; }
 
 /* open folder: a frame with a header; its children are laid over it */
-.blk.open { box-shadow: var(--shadow); cursor: default; }
+/* An open folder's header is a row: its name takes what its size leaves and ends in an ellipsis. */
+.blk.open { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; box-shadow: var(--shadow); cursor: default; }
 .blk.open > .head { cursor: pointer; padding-top: 0; height: var(--head-h, 26px); }
-.blk.open > .sz { position: absolute; top: 0; right: 10px; padding: 0; line-height: var(--head-h, 26px); pointer-events: none; } /* the header under it keeps the hand */
+.blk.open > .sz { grid-area: 1 / 2; padding-top: 0; padding-right: 10px; line-height: var(--head-h, 26px); cursor: pointer; }
 .blk.open > .acts { top: 3px; right: 90px; }
 
 /* Paper: a recessed tray */
