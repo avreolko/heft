@@ -2,7 +2,7 @@
 // one folder): a scan of / must count it once. A test can't make a firmlink,
 // so a copy stands in for the second path; the scan must leave it out.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -38,7 +38,7 @@ test('a firmlinked copy is an alias only when both of its paths are in the root'
 });
 
 test('a scan of the root counts the Data volume once', async () => {
-  const scan = new Scan(root, { aliases: await firmlinkAliases(root, { list, data }) });
+  const scan = new Scan(root, { workers: 0, aliases: await firmlinkAliases(root, { list, data }) });
   await scan.run();
   const twice = duKiB(root);
   const copies = duKiB(path.join(data, 'Users')) + duKiB(path.join(data, 'Applications'));
@@ -52,7 +52,18 @@ test('a scan of the root counts the Data volume once', async () => {
 });
 
 test('the snapshot carries what the disk holds, for the page to compare', async () => {
-  const scan = new Scan(root, { aliases: new Set() });
+  const scan = new Scan(root, { workers: 0, aliases: new Set() });
   await scan.run();
   assert.ok(scan.snapshot().diskUsed > 0);
+});
+
+// The bulk walker needs no aliases: its listing marks /System/Volumes/Data as
+// a mount point, so a scan of / reaches the Data volume through the firmlinks only.
+test('a bulk listing enters the firmlinks of / but not /System/Volumes/Data', { skip: process.platform !== 'darwin' }, async () => {
+  const { makeLister } = await import('../src/bulk.js');
+  const list = makeLister();
+  const dev = lstatSync('/').dev;
+  const subs = (dir) => list(dir, dev).subs.filter((_, i) => i % 2 === 0);
+  assert.ok(subs('/').includes('Users'));
+  assert.ok(!subs('/System/Volumes').includes('Data'));
 });

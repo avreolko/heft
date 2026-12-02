@@ -13,6 +13,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { skipDataless } from './dataless.js';
+import { bulkWorks } from './pool.js';
 import { Scan } from './scan.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
@@ -169,6 +170,7 @@ async function body(req) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!(await skipDataless())) console.warn('⚠ iCloud placeholders can stall a scan: run with node --experimental-ffi (Node 26+)');
+  if (!(await bulkWorks())) console.warn('⚠ Scans take the slow way: the fast one needs node --experimental-ffi --no-turbo-fast-api-calls, as npm start runs it');
   const port = Number(process.env.PORT ?? 5757);
   const server = createServer();
   server.on('error', (err) => {

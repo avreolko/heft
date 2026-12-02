@@ -2,18 +2,28 @@
 // symlinks not followed, other volumes not entered. Read-only. Unlike `du`,
 // it walks the macOS Data volume once, not twice (see firmlinkAliases).
 //
+// Two walkers fill the same tree. By default workers list folders with
+// getattrlistbulk (bulk.js), a batch at a time, breadth-first, and this thread
+// folds their listings in. When those can't run (no node:ffi, a failed
+// self-check, another file system, HEFT_WORKERS=0), libuv's pool does
+// readdir + lstat per entry.
+//
 // Memory: the scan keeps folders only, as columns of typed arrays indexed by a
 // folder's id (≈ 60 bytes and a name per folder); a folder's files are summed
 // into its own count and size and forgotten. When the page shows a folder, its
 // files are listed again, that one folder alone, and a few such lists are cached.
 
-import { lstat, readdir, readFile, statfs } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { bulkWorks, spawn, workerCount } from './pool.js';
+import { volumeOf } from './volume.js';
 
 const CONCURRENCY = 32; // folders listed at once
 const CHUNK = 64;       // lstat calls in flight per folder
 const MAX_ERRORS = 500; // error paths kept for display; the count goes on
 const LISTINGS = 64;    // folders whose files stay cached for the page
+const BATCH = 64;       // folders sent to a worker at once
+const BULK_FS = new Set(['apfs', 'hfs', 'exfat']); // whose bulk listings were checked against du
 
 const COLUMNS = {
   parent: Int32Array,   // -1 for the root
@@ -28,18 +38,24 @@ const COLUMNS = {
 
 export class Scan {
   // expect: the items a past scan of this root counted, for a progress in %.
-  // aliases: folders not to enter, found by firmlinkAliases when not given.
-  constructor(root, { concurrency = CONCURRENCY, expect = 0, aliases } = {}) {
+  // workers: how many list in bulk, 0 for the old walker; check: whether
+  // they can be trusted (pool.js). aliases: folders the old walker doesn't
+  // enter, found by firmlinkAliases when not given.
+  constructor(root, { concurrency = CONCURRENCY, expect = 0, workers = workerCount(), check = bulkWorks, aliases } = {}) {
     this.root = root;       // an absolute, real path
     this.expect = expect;
     this.aliases = aliases;
     this.diskUsed = 0;      // bytes in use on the disk, a ceiling for the total
     this.concurrency = concurrency;
+    this.workers = workers;
+    this.check = check;
+    this.walker = '';       // 'bulk' or 'fs', once the scan runs
+    this.used = 0;          // bytes in use on the volume, when the root is its mount point
     this.length = 0;        // folders so far
     this.capacity = 0;
     this.names = [];        // id → name; the root's is its absolute path
     this.errs = new Map();  // id → error code of a folder that couldn't be read
-    this.seen = new Set();  // inodes of hard-linked files already counted
+    this.seen = new Set();  // 64-bit (dev, ino) keys of hard-linked files already counted
     this.listings = new Map(); // id → its files, for the page (LRU)
     this.dev = 0;
     this.files = 0;
@@ -57,14 +73,27 @@ export class Scan {
     const st = await lstat(this.root);
     if (!st.isDirectory()) throw Object.assign(new Error('not a folder'), { code: 'ENOTDIR' });
     this.dev = st.dev;
-    this.aliases ??= await firmlinkAliases(this.root);
-    try { const fs = await statfs(this.root); this.diskUsed = (fs.blocks - fs.bfree) * fs.bsize; } catch {}
+    const volume = await volumeOf(this.root);
+    if (!this.expect) this.used = volume?.used ?? 0;
+    this.diskUsed = volume?.disk ?? 0;
     const root = this.add(this.root, -1, st.blocks * 512);
 
     const queue = [root];
+    this.walker = this.workers > 0 && BULK_FS.has(volume?.type) && await this.check() ? 'bulk' : 'fs';
+    // Bulk listings show /System/Volumes/Data as a mount point and don't enter it.
+    this.aliases ??= this.walker === 'fs' ? await firmlinkAliases(this.root) : new Set();
+    await (this.walker === 'bulk' ? this.walkBulk(queue) : this.walk(queue));
+    this.done = true;
+    this.finishedAt = Date.now();
+  }
+
+  abort() { this.aborted = true; this.halt?.(); }
+
+  // The old walker: readdir + lstat, `concurrency` folders at once.
+  walk(queue) {
     let head = 0;
     let active = 0;
-    await new Promise((resolve) => {
+    return new Promise((resolve) => {
       const pump = () => {
         while (active < this.concurrency && head < queue.length && !this.aborted) {
           const id = queue[head++];
@@ -79,11 +108,89 @@ export class Scan {
       };
       pump();
     });
-    this.done = true;
-    this.finishedAt = Date.now();
   }
 
-  abort() { this.aborted = true; }
+  // Folders go to the workers in batches, breadth-first; their listings are
+  // folded in on this thread, which alone keeps the tree.
+  walkBulk(queue) {
+    const workers = spawn(this.workers, this.dev).map((w) => ({ w, ids: null }));
+    const idle = [];
+    let head = 0;
+    let busy = 0;
+    return new Promise((resolve, reject) => {
+      let over = false;
+      const end = (err) => {
+        if (over) return;
+        over = true;
+        this.halt = null;
+        for (const { w } of workers) w.terminate();
+        if (err) reject(err); else resolve();
+      };
+      this.halt = () => end();
+      const feed = (job) => {
+        const left = queue.length - head;
+        if (!left) { idle.push(job); return; }
+        const n = Math.max(1, Math.min(BATCH, Math.floor(left / workers.length)));
+        job.ids = queue.slice(head, head + n);
+        head += n;
+        if (head > 65536) { queue.splice(0, head); head = 0; }
+        const paths = job.ids.map((id) => this.pathOf(id));
+        this.current = paths[n - 1];
+        busy++;
+        job.w.postMessage(paths);
+      };
+      const next = () => {
+        if (over) return;
+        if (this.aborted) { end(); return; }
+        while (idle.length && head < queue.length) feed(idle.pop());
+        if (!busy && head === queue.length) end();
+      };
+      for (const job of workers) {
+        job.w.on('message', (out) => {
+          busy--;
+          for (let i = 0; i < out.length; i++) {
+            if (out[i]) { this.fold(job.ids[i], out[i], queue); continue; }
+            // Its file system can't list in bulk: the old way, that folder.
+            busy++;
+            this.visit(job.ids[i], queue).then(() => { busy--; next(); }, end);
+          }
+          if (!over && !this.aborted) feed(job);
+          next();
+        });
+        job.w.on('error', end);
+        job.w.on('exit', () => end(new Error('a scan worker quit')));
+      }
+      idle.push(...workers);
+      next();
+    });
+  }
+
+  // A worker's listing of one folder (bulk.js), counted as visit() counts.
+  fold(id, r, queue) {
+    if (r.err || r.errs.length) {
+      const dirPath = this.pathOf(id);
+      if (r.err) { this.errs.set(id, r.err); this.fail(dirPath, { code: r.err }); }
+      for (let i = 0; i < r.errs.length; i += 2) this.fail(path.join(dirPath, r.errs[i]), { code: r.errs[i + 1] });
+    }
+    let bytes = r.bytes;
+    let files = r.files;
+    for (let i = 0; i < r.hard.length; i += 2) {
+      if (this.seen.has(r.hard[i])) continue;
+      this.seen.add(r.hard[i]);
+      bytes += r.hard[i + 1];
+      files++;
+    }
+    for (let i = 0; i < r.subs.length; i += 2) queue.push(this.add(r.subs[i], id, r.subs[i + 1]));
+    for (let i = 0; i < r.other.length; i += 2) this.pending[this.add(r.other[i], id, r.other[i + 1])] = 0; // counted, not entered
+    const subs = r.subs.length / 2;
+
+    this.ownSize[id] = bytes;
+    this.ownCount[id] = files;
+    this.files += files;
+    this.addUp(id, bytes, files + subs + r.other.length / 2);
+    this.pending[id] += subs;
+    this.settle(id);
+  }
 
   grow(capacity) {
     for (const [key, Type] of Object.entries(COLUMNS)) {
@@ -144,7 +251,7 @@ export class Scan {
     let folders = 0;
     for (let i = 0; i < entries.length && !this.aborted; i += CHUNK) {
       const slice = entries.slice(i, i + CHUNK);
-      const stats = await Promise.all(slice.map((e) => lstat(path.join(dirPath, e.name)).catch((err) => err)));
+      const stats = await Promise.all(slice.map((e) => statOf(path.join(dirPath, e.name))));
       for (let k = 0; k < slice.length; k++) {
         const st = stats[k];
         if (st instanceof Error) {
@@ -160,8 +267,8 @@ export class Scan {
           continue;
         }
         if (st.nlink > 1) {
-          if (this.seen.has(st.ino)) continue;
-          this.seen.add(st.ino);
+          if (this.seen.has(st.key)) continue;
+          this.seen.add(st.key);
         }
         bytes += st.blocks * 512;
         files++;
@@ -185,20 +292,23 @@ export class Scan {
   }
 
   // How far along: a subtree's bulk can't be known before it is walked, so
-  // a percentage only against a past scan of the same root; always, how many
-  // of the root's folders are done.
+  // a percentage only against a past scan of the same root, or for a first
+  // scan of a whole volume against the space it holds in use (never reached:
+  // snapshots, purgeable and unreadable files count there too); always, how
+  // many of the root's folders are done.
   snapshot() {
     const items = this.length ? this.count[0] : 0;
+    const bytes = this.length ? this.size[0] : 0;
     let top = 0;
     let topDone = 0;
     for (let c = this.length ? this.child[0] : -1; c >= 0; c = this.next[c]) { top++; if (this.pending[c] === 0) topDone++; }
     return {
-      bytes: this.length ? this.size[0] : 0,
+      bytes,
       items,
       files: this.files,
       dirs: this.length,
       errors: this.errors,
-      progress: this.done ? 1 : this.expect ? Math.min(0.99, items / this.expect) : null,
+      progress: this.done ? 1 : this.expect ? Math.min(0.99, items / this.expect) : this.used ? Math.min(0.99, bytes / this.used) : null,
       top,
       topDone,
       elapsed: (this.finishedAt || Date.now()) - this.startedAt,
@@ -297,6 +407,21 @@ export async function firmlinkAliases(root, { list = '/usr/share/firmlinks', dat
 function within(root, p) {
   const rel = path.relative(root, p);
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+}
+
+// lstat, and for a file with more than one link its 64-bit (dev, ino) as one
+// key: inode numbers on the system volume pass 2^53, where Numbers merge them.
+async function statOf(p) {
+  try {
+    const st = await lstat(p);
+    if (st.nlink > 1 && !st.isDirectory()) {
+      const big = await lstat(p, { bigint: true });
+      st.key = (big.dev << 64n) | big.ino;
+    }
+    return st;
+  } catch (err) {
+    return err;
+  }
 }
 
 // libuv has no name for macOS's EDEADLK, which a dataless placeholder returns.

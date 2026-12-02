@@ -31,6 +31,7 @@ const s = scan.snapshot();
 const mb = (n) => (n / 2 ** 20).toFixed(0) + ' MiB';
 console.log(JSON.stringify({
   root,
+  walker: scan.walker,
   seconds: +(ms / 1000).toFixed(2),
   kib: Math.ceil(s.bytes / 1024),
   gb: +(s.bytes / 1e9).toFixed(2),

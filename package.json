@@ -26,8 +26,8 @@
     "node": ">=26"
   },
   "scripts": {
-    "start": "UV_THREADPOOL_SIZE=16 node --experimental-ffi --disable-warning=ExperimentalWarning src/server.js",
-    "test": "node --test",
-    "bench": "node --experimental-ffi --disable-warning=ExperimentalWarning scripts/bench.js"
+    "start": "UV_THREADPOOL_SIZE=16 node --experimental-ffi --no-turbo-fast-api-calls --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --experimental-ffi --no-turbo-fast-api-calls --disable-warning=ExperimentalWarning --test",
+    "bench": "node --experimental-ffi --no-turbo-fast-api-calls --disable-warning=ExperimentalWarning scripts/bench.js"
   }
 }
