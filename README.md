@@ -71,10 +71,11 @@ HEFT_WORKERS=0 npm run bench -- /path/to/folder  # the same with the old walk
   `min(16, 1.5 × cores)`, list folders a batch at a time, breadth-first, with
   `getattrlistbulk`: one call returns many entries' sizes, so a file costs no
   call of its own. Where that can't run (FAT, a failed self-check,
-  `HEFT_WORKERS=0`), libuv's pool makes one `lstat` per entry. It keeps folders only, as
-  typed-array columns (≈ 60 bytes and a name per folder); files are summed into
-  their folder and forgotten. A home folder of 543 GB, 4.9 M files and
-  2.1 M folders took 2 min 11 s at a peak of 425 MiB.
+  `HEFT_WORKERS=0`), libuv's pool makes one `lstat` per entry. It keeps
+  folders only, as typed-array columns (≈ 60 bytes and a name per folder);
+  files are summed into their folder and forgotten. A home folder of 512 GB,
+  4.8 M files and 2.1 M folders took 68 s at a peak of 624 MiB on an M2 Max;
+  one `lstat` per entry, 100 s and 478 MiB.
 - **The page** never holds the tree. The server pushes progress over
   Server-Sent Events five times a second; on each, the page asks for the
   folders on screen only (the one in view and those open), at most 150 items
