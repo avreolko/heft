@@ -28,7 +28,7 @@ const FSOPT_PACK_INVAL_ATTRS = 0x8;
 const DIR_MNTSTATUS_MNTPOINT = 0x1;
 const VDIR = 2;
 const SF_FIRMLINK = 0x800000;
-const { ENOENT, ENOTSUP } = constants.errno;
+const { EINTR, ENOENT, ENOTSUP } = constants.errno;
 
 // A record, every attribute packed (FSOPT_PACK_INVAL_ATTRS); a folder carries
 // the folder attributes, anything else the file ones, at the same offsets:
@@ -70,10 +70,13 @@ export function makeLister(bufSize = BUFFER) {
 
   return function list(dir, dev) {
     const out = { bytes: 0, files: 0, subs: [], other: [], hard: [], err: '', errs: [] };
-    const fd = f.open(dir, O_DIRECTORY | O_CLOEXEC, 0);
+    // A signal can cut a call short (seen on an app's container that holds
+    // the open a few seconds): try again, as libuv does.
+    let fd;
+    do fd = f.open(dir, O_DIRECTORY | O_CLOEXEC, 0); while (fd < 0 && getInt32(errno) === EINTR);
     if (fd < 0) { out.err = errnoName(getInt32(errno)); return out; }
     let n;
-    while ((n = f.getattrlistbulk(fd, attrs, buf, size, opts)) > 0) {
+    while ((n = f.getattrlistbulk(fd, attrs, buf, size, opts)) > 0 || (n < 0 && getInt32(errno) === EINTR)) {
       for (let i = 0, p = 0; i < n; i++, p += buf.readUInt32LE(p)) entry(out, buf, p, dir, dev);
     }
     const code = n < 0 ? getInt32(errno) : 0;
