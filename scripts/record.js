@@ -44,7 +44,7 @@ const chrome = spawn(CHROME, [
   '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
   '--hide-scrollbars', '--force-color-profile=srgb', `--window-size=${W},${H}`, 'about:blank',
 ], { stdio: 'ignore' });
-process.on('exit', () => chrome.kill()); // on a failure too
+process.on('exit', () => chrome.kill()); // on a failure: a clone may stay behind
 let port;
 for (let i = 0; !port && i < 300; i++) {
   await sleep(100);
@@ -179,8 +179,12 @@ const encoded = spawnSync('img2webp', [...args, '-o', path.join(OUT, 'demo.webp'
 if (encoded.status !== 0) throw new Error(`img2webp: ${encoded.stderr}`);
 
 console.log(`${frames.length} frames → media/demo.webp, hero.png, look-paper.png, look-night.png`);
+// Quit Chrome, don't kill it: on each launch it makes an APFS clone of its
+// app bundle (in $TMPDIR/../X) and removes it only on a clean exit.
+const exited = new Promise((r) => chrome.once('exit', r));
+await Promise.race([cdp('Browser.close').catch(() => {}), sleep(2000)]);
+await Promise.race([exited, sleep(10_000)]);
 ws.close();
-chrome.kill();
 server.close();
 rmSync(framesDir, { recursive: true, force: true });
 rmSync(profile, { recursive: true, force: true });
