@@ -38,7 +38,7 @@ three looks: Mosaic, Paper and Night. Recorded on a made-up home folder
 ## Run
 
 ```sh
-git clone <repository URL>
+git clone https://github.com/avreolko/heft.git
 cd heft
 npm start            # → http://127.0.0.1:5757
 PORT=8080 npm start  # another port
@@ -47,7 +47,8 @@ PORT=8080 npm start  # another port
 Open the address, check the folder (your home folder by default) and press
 **Scan**.
 
-- Click a folder to open it in place; click its header to close it.
+- Click a folder to open it in place; click its header to close it. From the
+  keyboard: `Tab` to a folder, `Enter` or `Space` to open or close it.
 - **⤢ Zoom** makes a folder the whole map; the breadcrumbs or `Esc` go back.
 - **↗ Finder** reveals the item in Finder.
 - The **⚠ unreadable** badge lists the folders the scan couldn't read.
@@ -72,6 +73,9 @@ npm run bench -- /path/to/folder  # time a scan: duration, peak memory, event-lo
   64 such lists are cached.
 - **The map** is a squarified treemap; items too small to see fold into one
   `⋯ N more` block. Blocks are keyed DOM nodes moved by CSS transitions.
+  While the pointer is over the map, the blocks hold their places and only
+  their numbers change, so nothing slides from under it; the map catches up
+  when the pointer leaves or you open, zoom or switch the look.
 
 ## Limits
 

@@ -10,6 +10,14 @@
     "macos"
   ],
   "license": "MIT",
+  "homepage": "https://github.com/avreolko/heft#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/avreolko/heft.git"
+  },
+  "bugs": {
+    "url": "https://github.com/avreolko/heft/issues"
+  },
   "type": "module",
   "os": [
     "darwin"
