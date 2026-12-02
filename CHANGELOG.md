@@ -40,6 +40,10 @@ All notable changes to heft are listed here. The format follows
 - A scan of `/` counted the Data volume twice, once through the firmlinks
   (`/Users`, `/Applications`, …) and once at `/System/Volumes/Data`. The page
   now also says when clones make a total pass what the disk holds.
+- The header of an open folder inside another open folder flickered under
+  the pointer: hovered, it dropped below its parent, which took the hover
+  and showed its own Zoom and Finder buttons, then gave it back, and so on.
+  A hovered open folder now keeps its layer.
 - "1 item", "1 file", "1 folder" for one.
 
 ## [0.1.0] - 2026-12-02

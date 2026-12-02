@@ -186,9 +186,12 @@ button { font: inherit; color: inherit; }
 @starting-style { .blk { opacity: 0; scale: 0.82; } }
 .blk.gone { opacity: 0; scale: 0.92; pointer-events: none; }
 .blk.dir { cursor: pointer; }
-.blk:hover { box-shadow: var(--shadow-hover); outline-color: color-mix(in oklch, var(--accent) 75%, transparent); z-index: 500 !important; }
+.blk:hover { box-shadow: var(--shadow-hover); outline-color: color-mix(in oklch, var(--accent) 75%, transparent); }
+/* An open folder keeps its depth's layer when hovered, above its parent and
+   below its children; a lower one would put it under its parent and hand the
+   hover there, back and forth. */
+.blk:not(.open):hover { z-index: 500 !important; }
 .blk:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.blk.open:hover { z-index: auto !important; }
 
 .head { display: flex; align-items: center; gap: 5px; padding: 7px 9px 0; min-width: 0; font-weight: 600; font-size: 12.5px; letter-spacing: -0.005em; }
 .g { flex: none; width: 1.1em; text-align: center; opacity: 0.65; font-size: 0.95em; }
