@@ -62,10 +62,13 @@ npm run bench -- /path/to/folder  # time a scan: duration, peak memory, event-lo
 ## How it works
 
 - **The scan** counts like `du -skx`: allocated blocks, a hard link once,
-  symlinks not followed, other volumes not entered. It keeps folders only, as
-  typed-array columns (≈ 60 bytes and a name per folder); files are summed into
-  their folder and forgotten. A home folder of 543 GB, 4.9 M files and
-  2.1 M folders took 2 min 11 s at a peak of 425 MiB.
+  symlinks not followed, other volumes not entered. One difference: macOS
+  shows its Data volume twice on one device, at `/System/Volumes/Data` and
+  through firmlinks at `/Users`, `/Applications` and the rest, so `du -x /`
+  counts it twice; heft counts it once, at the firmlinks. It keeps folders
+  only, as typed-array columns (≈ 60 bytes and a name per folder); files are
+  summed into their folder and forgotten. A home folder of 543 GB, 4.9 M
+  files and 2.1 M folders took 2 min 11 s at a peak of 425 MiB.
 - **The page** never holds the tree. The server pushes progress over
   Server-Sent Events five times a second; on each, the page asks for the
   folders on screen only (the one in view and those open), at most 150 items
@@ -87,6 +90,9 @@ npm run bench -- /path/to/folder  # time a scan: duration, peak memory, event-lo
   scan met it first, but shows its size in every folder's list.
 - Folders macOS protects (Mail, Messages, …) are unreadable unless the terminal
   that runs heft has Full Disk Access.
+- APFS clones (a copy made by Finder or `cp -c`) share their blocks, but each
+  is counted in full, as `du` counts it. When that makes the total pass what
+  the disk holds in use, the page says so next to the total.
 - One scan at a time: a new one stops the previous.
 - Placeholders of iCloud and other File Provider folders count as unreadable;
   their contents aren't on the disk anyway.

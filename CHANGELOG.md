@@ -21,6 +21,14 @@ All notable changes to heft are listed here. The format follows
   while a scan runs, so the cursor stops flipping between the arrow and the
   hand.
 - The shadows of the blocks along the map's edges are no longer cut off.
+- The map no longer lays itself out again when the pointer comes onto it: the
+  footer's height changed with its text and resized the map, so the block
+  under the pointer jumped and its header flickered. Blocks still moving when
+  the pointer arrives stop where they are.
+- A scan of `/` counted the Data volume twice, once through the firmlinks
+  (`/Users`, `/Applications`, …) and once at `/System/Volumes/Data`. The page
+  now also says when clones make a total pass what the disk holds.
+- "1 item", "1 file", "1 folder" for one.
 
 ## [0.1.0] - 2026-12-02
 

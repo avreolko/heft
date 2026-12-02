@@ -1,12 +1,13 @@
 // Walks a folder the way `du -skx` counts it: allocated blocks, a hard link once,
-// symlinks not followed, other volumes not entered. Read-only.
+// symlinks not followed, other volumes not entered. Read-only. Unlike `du`,
+// it walks the macOS Data volume once, not twice (see firmlinkAliases).
 //
 // Memory: the scan keeps folders only, as columns of typed arrays indexed by a
 // folder's id (≈ 60 bytes and a name per folder); a folder's files are summed
 // into its own count and size and forgotten. When the page shows a folder, its
 // files are listed again, that one folder alone, and a few such lists are cached.
 
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, readFile, statfs } from 'node:fs/promises';
 import path from 'node:path';
 
 const CONCURRENCY = 32; // folders listed at once
@@ -27,9 +28,12 @@ const COLUMNS = {
 
 export class Scan {
   // expect: the items a past scan of this root counted, for a progress in %.
-  constructor(root, { concurrency = CONCURRENCY, expect = 0 } = {}) {
+  // aliases: folders not to enter, found by firmlinkAliases when not given.
+  constructor(root, { concurrency = CONCURRENCY, expect = 0, aliases } = {}) {
     this.root = root;       // an absolute, real path
     this.expect = expect;
+    this.aliases = aliases;
+    this.diskUsed = 0;      // bytes in use on the disk, a ceiling for the total
     this.concurrency = concurrency;
     this.length = 0;        // folders so far
     this.capacity = 0;
@@ -53,6 +57,8 @@ export class Scan {
     const st = await lstat(this.root);
     if (!st.isDirectory()) throw Object.assign(new Error('not a folder'), { code: 'ENOTDIR' });
     this.dev = st.dev;
+    this.aliases ??= await firmlinkAliases(this.root);
+    try { const fs = await statfs(this.root); this.diskUsed = (fs.blocks - fs.bfree) * fs.bsize; } catch {}
     const root = this.add(this.root, -1, st.blocks * 512);
 
     const queue = [root];
@@ -146,6 +152,7 @@ export class Scan {
           continue;
         }
         if (st.isDirectory()) {
+          if (this.aliases.size && this.aliases.has(path.join(dirPath, slice[k].name))) continue; // counted at its firmlink
           const child = this.add(slice[k].name, id, st.blocks * 512);
           folders++;
           if (st.dev === this.dev) subdirs.push(child);
@@ -198,6 +205,7 @@ export class Scan {
       current: this.current,
       done: this.done,
       aborted: this.aborted,
+      diskUsed: this.diskUsed,
     };
   }
 
@@ -266,6 +274,29 @@ export class Scan {
     if (this.listings.size > LISTINGS) this.listings.delete(this.listings.keys().next().value);
     return cached;
   }
+}
+
+// macOS shows its Data volume twice, on one device with the same inodes: at
+// /System/Volumes/Data, and through the firmlinks of /usr/share/firmlinks at
+// /Users, /Applications, /Library and the rest. A walk of / that enters both,
+// as `du -x /` does, counts every file there twice. Returns the copies under
+// the Data volume whose firmlink is inside the root too: those aren't entered.
+export async function firmlinkAliases(root, { list = '/usr/share/firmlinks', data = '/System/Volumes/Data' } = {}) {
+  let text;
+  try { text = await readFile(list, 'utf8'); } catch { return new Set(); }
+  const aliases = new Set();
+  for (const line of text.split('\n')) {
+    const [link, rel] = line.split('\t');
+    if (!link || !rel) continue;
+    const copy = path.join(data, rel);
+    if (within(root, link) && within(root, copy)) aliases.add(copy);
+  }
+  return aliases;
+}
+
+function within(root, p) {
+  const rel = path.relative(root, p);
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 
 // libuv has no name for macOS's EDEADLK, which a dataless placeholder returns.
