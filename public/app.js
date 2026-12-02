@@ -60,7 +60,7 @@ function kindOf(it) {
 }
 function glyphOf(b) {
   if (b.it.err) return '⚠';
-  if (b.it.kind === 'dir') return b.open ? '▾' : '▸';
+  if (b.it.kind === 'dir') return ''; // a folder opens by its header, no toggle
   if (b.it.kind === 'rest') return '⋯';
   return KINDS[b.kind]?.[0] ?? '◦';
 }
@@ -143,6 +143,10 @@ function layout(node, r, depth, branch, viewSize, out) {
 }
 
 // ── Rendering: keyed blocks, moved by CSS transitions ──────────────────────
+// While the pointer is over the map the layout holds: a live update would
+// slide the blocks (and the header under the pointer) every 200 ms.
+let hovering = false;
+let laidOut = '';
 let frame = 0;
 function schedule() { frame ||= requestAnimationFrame(() => { frame = 0; render(); }); }
 
@@ -153,6 +157,21 @@ function render() {
   const seen = new Set();
   const born = [];
   const running = state.snap && !state.snap.done;
+  // Held: the blocks on screen keep their boxes and get the new numbers only;
+  // none is added or removed. Anything the user did (open, zoom, look, size)
+  // changes the signature and lays the map out at once.
+  const sig = [state.scan?.id, state.view, [...state.expanded].filter((id) => state.nodes.has(id)), document.documentElement.dataset.look, map.clientWidth, map.clientHeight].join('|');
+  const held = hovering && els.size > 0 && sig === laidOut;
+  laidOut = sig;
+  if (held) {
+    for (const b of out) {
+      const el = els.get(b.key);
+      if (!el?._b) continue;
+      const { x, y, w, h, open } = el._b;
+      update(el, { ...b, x, y, w, h, open }, running);
+    }
+    return;
+  }
   for (const b of out) {
     let el = els.get(b.key);
     if (!el) { el = create(b); els.set(b.key, el); map.append(el); born.push(el); }
@@ -181,6 +200,7 @@ function create(b) {
     : '<button data-act="reveal" title="Show in Finder">↗<span> Finder</span></button>';
   el.innerHTML = `<div class="head"><span class="g"></span><span class="nm"></span></div><span class="sz"></span><span class="pct"></span><div class="acts">${acts}</div>`;
   el.classList.add(b.it.kind);
+  if (b.it.kind === 'dir') { el.tabIndex = 0; el.setAttribute('role', 'button'); }
   return el;
 }
 
@@ -208,6 +228,7 @@ function update(el, b, running) {
   cls.toggle('compact', w < 84 || h < 46);
   cls.toggle('xl', w > 230 && h > 140);
   el.dataset.kind = b.kind;
+  if (b.it.kind === 'dir') el.setAttribute('aria-expanded', String(b.open));
 
   const name = b.it.kind === 'rest' ? `${nf.format(b.it.count)} more` : b.it.name;
   const size = b.it.err ? 'no access' : bytes(b.it.size);
@@ -380,6 +401,17 @@ map.addEventListener('mouseover', (e) => {
   if (b) showInfo(b);
 });
 map.addEventListener('mouseleave', () => showInfo(null));
+map.addEventListener('pointerenter', () => { hovering = true; });
+map.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+
+// A folder is a button: Tab reaches it, Enter or Space opens and closes it.
+map.addEventListener('keydown', (e) => {
+  if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.blk.dir')) return;
+  const b = e.target._b;
+  if (!b || b.it.err || e.target.classList.contains('gone')) return;
+  e.preventDefault();
+  toggle(b);
+});
 
 function showInfo(b) {
   const info = $('info');
@@ -387,7 +419,7 @@ function showInfo(b) {
   const view = state.nodes.get(state.view);
   const share = view?.size ? ((100 * b.it.size) / view.size).toFixed(1) : '0';
   const what = b.it.kind === 'rest' ? `${nf.format(b.it.count)} smaller items in ${tail(b.parent.path, 80)}` : tail(pathOf(b), 90);
-  const parts = [`<b>${esc(glyphOf(b))} ${esc(what)}</b>`, bytes(b.it.size), `${share}% of ${esc(view?.trail.at(-1)?.name ?? '')}`];
+  const parts = [`<b>${esc([glyphOf(b), what].filter(Boolean).join(' '))}</b>`, bytes(b.it.size), `${share}% of ${esc(view?.trail.at(-1)?.name ?? '')}`];
   if (b.it.kind === 'dir') parts.push(`${nf.format(b.it.count)} items`);
   if (b.it.err) parts.push(`⚠ ${esc(b.it.err)}`);
   info.innerHTML = parts.join('<span class="dot">·</span>');

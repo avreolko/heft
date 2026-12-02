@@ -42,7 +42,7 @@ html[data-look="night"] {
   --radius: 7px;
   --font: var(--sans);
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.05) inset, 0 1px 0 rgb(255 255 255 / 0.1) inset, 0 4px 14px -4px rgb(0 0 0 / 0.6);
-  --shadow-hover: 0 0 0 1px var(--accent) inset, 0 0 22px -4px var(--accent), 0 8px 24px -6px rgb(0 0 0 / 0.7);
+  --shadow-hover: 0 0 22px -4px var(--accent), 0 8px 24px -6px rgb(0 0 0 / 0.7);
   --blk-ink: #f4f5fb;
 }
 
@@ -154,7 +154,7 @@ button { font: inherit; color: inherit; }
 .crumbs .sep { color: var(--muted); opacity: 0.6; }
 
 /* ── The map ────────────────────────────────────────────────────────────── */
-.map { position: relative; margin: 0 14px; overflow: hidden; border-radius: calc(var(--radius) + 4px); }
+.map { position: relative; margin: 0 14px; } /* not clipped: the blocks' shadows reach past its edges */
 .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; color: var(--ink); }
 .empty[hidden] { display: none; }
 .empty p { margin: 0; font-size: 15px; }
@@ -173,21 +173,25 @@ button { font: inherit; color: inherit; }
   background: var(--fill);
   color: var(--blk-ink);
   box-shadow: var(--shadow);
+  outline: 1.5px solid transparent;
+  outline-offset: -1.5px;
   overflow: hidden;
   contain: layout paint style;
   user-select: none;
   transition:
     translate var(--move) var(--ease), width var(--move) var(--ease), height var(--move) var(--ease),
-    scale 0.42s var(--ease), opacity 0.32s ease, background-color 0.5s, box-shadow 0.2s, filter 0.2s;
+    scale 0.42s var(--ease), opacity 0.32s ease, background-color 0.5s, box-shadow 0.2s, outline-color 0.2s, filter 0.2s;
 }
 @starting-style { .blk { opacity: 0; scale: 0.82; } }
 .blk.gone { opacity: 0; scale: 0.92; pointer-events: none; }
 .blk.dir { cursor: pointer; }
-.blk:hover { box-shadow: var(--shadow-hover); z-index: 500 !important; }
+.blk:hover { box-shadow: var(--shadow-hover); outline-color: color-mix(in oklch, var(--accent) 75%, transparent); z-index: 500 !important; }
+.blk:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .blk.open:hover { z-index: auto !important; }
 
 .head { display: flex; align-items: center; gap: 5px; padding: 7px 9px 0; min-width: 0; font-weight: 600; font-size: 12.5px; letter-spacing: -0.005em; }
 .g { flex: none; width: 1.1em; text-align: center; opacity: 0.65; font-size: 0.95em; }
+.g:empty { display: none; }
 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sz { display: block; padding: 1px 9px 0 calc(9px + 1.1em + 5px); font: 11.5px var(--mono); opacity: 0.66; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .blk .pct { display: none; }
@@ -196,6 +200,8 @@ button { font: inherit; color: inherit; }
 .blk.bare .head { display: none; }
 .blk.xl .head { font-size: 15px; padding: 11px 13px 0; }
 .blk.xl .sz { font-size: 13px; padding-left: calc(13px + 1.1em + 5px); }
+.blk.dir:not(.err) .sz { padding-left: 9px; } /* no glyph before a folder's name */
+.blk.xl.dir:not(.err) .sz { padding-left: 13px; }
 .blk.rest { cursor: default; }
 .blk.rest .nm { font-weight: 500; opacity: 0.8; }
 .blk.err { background: repeating-linear-gradient(-45deg, var(--fill) 0 7px, color-mix(in oklch, var(--fill) 80%, #d97706) 7px 14px); }
