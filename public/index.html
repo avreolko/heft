@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-look="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>heft</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='9' height='14' rx='2' fill='%23c8643b'/%3E%3Crect x='11' y='1' width='4' height='8' rx='1.5' fill='%237d9a6f'/%3E%3Crect x='11' y='10' width='4' height='5' rx='1.5' fill='%23d3a548'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>heft</div>
+    <form id="scan-form" class="scan">
+      <span class="scan-glyph" aria-hidden="true">⌂</span>
+      <input id="root" spellcheck="false" autocomplete="off" aria-label="Folder to scan" placeholder="/path/to/folder">
+      <button id="scan-btn" class="primary" type="submit">Scan</button>
+      <button id="stop-btn" type="button" hidden>Stop</button>
+    </form>
+    <div class="looks" role="radiogroup" aria-label="Look">
+      <button type="button" role="radio" data-look="paper">Paper</button>
+      <button type="button" role="radio" data-look="night">Night</button>
+      <button type="button" role="radio" data-look="mosaic">Mosaic</button>
+    </div>
+  </header>
+
+  <section id="progress" class="progress idle" aria-live="polite">
+    <div class="track"><div id="fill" class="fill"></div></div>
+    <div class="stats">
+      <span id="st-pct" class="pct"></span>
+      <span id="st-size" class="size">—</span>
+      <span id="st-items" class="muted"></span>
+      <span id="st-time" class="muted"></span>
+      <button id="st-errors" class="errors" type="button" hidden></button>
+      <span id="st-current" class="current"></span>
+    </div>
+    <div id="errors-pop" class="errors-pop" hidden></div>
+  </section>
+
+  <nav id="crumbs" class="crumbs" aria-label="Path"></nav>
+
+  <main id="map" class="map">
+    <div id="empty" class="empty">
+      <div class="empty-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p>Pick a folder and press <b>Scan</b>.</p>
+      <p class="muted">Blocks are folders and files, sized by the space they take. Click a folder to open it in place.</p>
+    </div>
+  </main>
+
+  <footer id="info" class="info"></footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

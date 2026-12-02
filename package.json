@@ -1,0 +1,15 @@
+{
+  "name": "heft",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local web tool that shows what takes your disk's space",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "UV_THREADPOOL_SIZE=16 node --experimental-ffi --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --test",
+    "bench": "node --experimental-ffi --disable-warning=ExperimentalWarning scripts/bench.js"
+  }
+}
