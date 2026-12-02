@@ -23,7 +23,7 @@ const state = {
   fetching: false,
   again: false,
 };
-let look = LOOKS.paper;
+let look = LOOKS.mosaic;
 
 // ── Formatting ─────────────────────────────────────────────────────────────
 const nf = new Intl.NumberFormat('en-US');
@@ -412,7 +412,7 @@ $('stop-btn').addEventListener('click', () => api('POST', '/api/stop').catch((er
 $('st-errors').addEventListener('click', () => toggleErrors().catch((err) => flash(err.message)));
 
 function setLook(name) {
-  if (!LOOKS[name]) name = 'paper';
+  if (!LOOKS[name]) name = 'mosaic';
   look = LOOKS[name];
   document.documentElement.dataset.look = name;
   for (const b of document.querySelectorAll('.looks button')) b.setAttribute('aria-checked', String(b.dataset.look === name));
@@ -425,7 +425,7 @@ for (const b of document.querySelectorAll('.looks button')) b.addEventListener('
 new ResizeObserver(schedule).observe(map);
 
 // ── Start ──────────────────────────────────────────────────────────────────
-setLook(new URLSearchParams(location.search).get('look') ?? localStorage.getItem('heft.look') ?? 'paper');
+setLook(new URLSearchParams(location.search).get('look') ?? localStorage.getItem('heft.look') ?? 'mosaic');
 const current = await api('GET', '/api/current').catch(() => ({}));
 if (current.id) attach({ id: current.id, root: current.root });
 else $('root').value = (await api('GET', '/api/home').catch(() => ({}))).home ?? '';
