@@ -27,6 +27,7 @@ let look = LOOKS.mosaic;
 
 // ── Formatting ─────────────────────────────────────────────────────────────
 const nf = new Intl.NumberFormat('en-US');
+const count = (n, one, many = `${one}s`) => `${nf.format(n)} ${n === 1 ? one : many}`;
 function bytes(n) {
   if (n < 1000) return `${n} B`;
   const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
@@ -241,7 +242,11 @@ function update(el, b, running) {
 
 function setText(el, sel, text) {
   const n = el.querySelector(sel);
-  if (n.textContent !== text) n.textContent = text;
+  if (n.textContent === text) return;
+  // Change the text node in place: a new one under the pointer makes the
+  // browser send fresh pointerover/mouseover events on every update.
+  if (n.firstChild?.nodeType === Node.TEXT_NODE && !n.firstChild.nextSibling) n.firstChild.nodeValue = text;
+  else n.textContent = text;
 }
 
 function renderCrumbs(node) {
@@ -334,12 +339,17 @@ function showProgress() {
   $('st-pct').textContent = s.done ? (s.aborted ? '■ Stopped' : '✓ Done') : known ? `${Math.floor(s.progress * 100)}%` : 'Counting';
   $('st-size').textContent = bytes(s.bytes);
   const top = s.top && !s.done ? ` · ${nf.format(s.topDone)} of ${nf.format(s.top)} top folders done` : '';
-  $('st-items').textContent = `${nf.format(s.files)} files · ${nf.format(s.dirs)} folders${top}`;
+  $('st-items').textContent = `${count(s.files, 'file')} · ${count(s.dirs, 'folder')}${top}`;
   $('st-time').textContent = s.done ? `in ${clock(s.elapsed)}` : clock(s.elapsed);
   $('st-current').textContent = s.done ? '' : tail(s.current.slice(state.scan.root.length) || '/');
   const errs = $('st-errors');
   errs.hidden = !s.errors;
   errs.textContent = `⚠ ${nf.format(s.errors)} unreadable`;
+  // APFS clones share their blocks but each is counted in full, as `du`
+  // counts it: then a total can pass what the disk holds. Say so.
+  const over = $('st-over');
+  over.hidden = !(s.diskUsed && s.bytes > s.diskUsed);
+  over.textContent = `⚠ more than the disk holds: ${bytes(s.diskUsed)} in use`;
 }
 
 async function toggleErrors() {
@@ -401,8 +411,26 @@ map.addEventListener('mouseover', (e) => {
   if (b) showInfo(b);
 });
 map.addEventListener('mouseleave', () => showInfo(null));
-map.addEventListener('pointerenter', () => { hovering = true; });
+map.addEventListener('pointerenter', () => { hovering = true; freeze(); });
 map.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+
+// Blocks still moving to their last places stop where they are when the
+// pointer comes in: else the one it lands on slides on under it for up to
+// --move (520 ms), and the cursor flips as its header passes.
+function freeze() {
+  const g = look.gap / 2;
+  for (const el of els.values()) {
+    if (!el._b || !el.getAnimations().some((a) => ['translate', 'width', 'height'].includes(a.transitionProperty))) continue;
+    const cs = getComputedStyle(el);
+    const [tx, ty = 0] = cs.translate.split(' ').map(parseFloat);
+    const w = parseFloat(cs.width);
+    const h = parseFloat(cs.height);
+    el.style.translate = `${tx}px ${ty}px`;
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    el._b = { ...el._b, x: tx - g, y: ty - g, w: w + 2 * g, h: h + 2 * g };
+  }
+}
 
 // A folder is a button: Tab reaches it, Enter or Space opens and closes it.
 map.addEventListener('keydown', (e) => {
@@ -418,9 +446,9 @@ function showInfo(b) {
   if (!b) { info.textContent = ''; return; }
   const view = state.nodes.get(state.view);
   const share = view?.size ? ((100 * b.it.size) / view.size).toFixed(1) : '0';
-  const what = b.it.kind === 'rest' ? `${nf.format(b.it.count)} smaller items in ${tail(b.parent.path, 80)}` : tail(pathOf(b), 90);
+  const what = b.it.kind === 'rest' ? `${count(b.it.count, 'smaller item')} in ${tail(b.parent.path, 80)}` : tail(pathOf(b), 90);
   const parts = [`<b>${esc([glyphOf(b), what].filter(Boolean).join(' '))}</b>`, bytes(b.it.size), `${share}% of ${esc(view?.trail.at(-1)?.name ?? '')}`];
-  if (b.it.kind === 'dir') parts.push(`${nf.format(b.it.count)} items`);
+  if (b.it.kind === 'dir') parts.push(count(b.it.count, 'item'));
   if (b.it.err) parts.push(`⚠ ${esc(b.it.err)}`);
   info.innerHTML = parts.join('<span class="dot">·</span>');
 }

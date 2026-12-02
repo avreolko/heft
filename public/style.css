@@ -137,6 +137,7 @@ button { font: inherit; color: inherit; }
 .stats .size { font: 600 19px/1 var(--font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .stats .muted { font-variant-numeric: tabular-nums; }
 .stats .current { color: var(--muted); font: 11.5px var(--mono); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; opacity: 0.8; }
+.errors.over { cursor: help; }
 .errors { border: 0; background: color-mix(in oklch, #e8a33d 18%, transparent); color: color-mix(in oklch, #b86e00 80%, var(--ink)); padding: 2px 9px; border-radius: 99px; cursor: pointer; font-weight: 600; font-size: 12px; }
 .errors-pop {
   position: absolute; z-index: 1000; top: 100%; left: 20px; width: min(720px, calc(100vw - 40px)); max-height: 50vh; overflow: auto;
@@ -217,7 +218,8 @@ button { font: inherit; color: inherit; }
 
 /* hover actions */
 .acts { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; translate: 0 -4px; transition: opacity 0.18s, translate 0.22s var(--ease); pointer-events: none; }
-.blk:hover > .acts { opacity: 1; translate: 0 0; pointer-events: auto; }
+.blk:hover > .acts { opacity: 1; translate: 0 0; }
+.blk:hover > .acts button { pointer-events: auto; } /* the gaps between them belong to the block */
 .blk.compact > .acts, .blk.bare > .acts { top: 50%; right: 50%; translate: 50% -50%; }
 .blk.compact:hover > .acts, .blk.bare:hover > .acts { translate: 50% -50%; }
 .acts button {
@@ -234,7 +236,7 @@ button { font: inherit; color: inherit; }
 /* open folder: a frame with a header; its children are laid over it */
 .blk.open { box-shadow: var(--shadow); cursor: default; }
 .blk.open > .head { cursor: pointer; padding-top: 0; height: var(--head-h, 26px); }
-.blk.open > .sz { position: absolute; top: 0; right: 10px; padding: 0; line-height: var(--head-h, 26px); }
+.blk.open > .sz { position: absolute; top: 0; right: 10px; padding: 0; line-height: var(--head-h, 26px); pointer-events: none; } /* the header under it keeps the hand */
 .blk.open > .acts { top: 3px; right: 90px; }
 
 /* Paper: a recessed tray */
@@ -278,7 +280,7 @@ html[data-look="mosaic"] .blk.open > .acts { top: 7px; }
 html[data-look="mosaic"] .blk.compact .head { padding-top: 8px; }
 
 /* ── Footer ─────────────────────────────────────────────────────────────── */
-.info { padding: 8px 20px 12px; min-height: 36px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.info { padding: 8px 20px 12px; height: 38px; /* fixed: a line in it must not resize the map */ color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .info b { color: var(--ink); font-weight: 600; }
 .info .dot { margin: 0 8px; opacity: 0.5; }
 .info .warn { color: #c2410c; font-weight: 600; }
