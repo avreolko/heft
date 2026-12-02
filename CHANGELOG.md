@@ -6,6 +6,8 @@ All notable changes to heft are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Changed
 
 - Scans are faster and take less CPU: worker threads list each folder with
@@ -69,5 +71,6 @@ The first release.
 - `scripts/demo-tree.js` and `scripts/record.js`: a made-up home folder and the
   README's screenshots and animation recorded on it.
 
-[Unreleased]: https://github.com/avreolko/heft/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/avreolko/heft/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/avreolko/heft/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/avreolko/heft/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 {
   "name": "heft",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "See what takes your Mac's disk space: a local web page that draws a folder as a live treemap",
   "keywords": [
